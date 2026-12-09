@@ -5,7 +5,7 @@ from contextlib import asynccontextmanager
 from fastapi.testclient import TestClient
 
 from docqa_agent.agent.state import Claim, Draft, Plan, Review
-from docqa_agent.api import RateLimiter, Services, create_app
+from docqa_agent.api import SWAGGER_UI_VERSION, RateLimiter, Services, create_app
 from docqa_agent.config import ApiSettings
 from docqa_agent.models import ChunkHit
 from tests.test_agent_graph import FakeSearcher, ScriptedReasoner, hit
@@ -63,6 +63,16 @@ def test_docs_page_is_dark_themed_and_warns_about_ad_blockers() -> None:
     assert "swagger-ui" in page.text
     assert "background: #1b1b1b" in page.text
     assert "uBlock Origin" in description
+
+
+def test_docs_page_loads_a_pinned_swagger_ui_and_redoc_is_off() -> None:
+    with client() as c:
+        page = c.get("/docs").text
+        redoc = c.get("/redoc")
+    assert f"swagger-ui-dist@{SWAGGER_UI_VERSION}/swagger-ui-bundle.js" in page
+    assert f"swagger-ui-dist@{SWAGGER_UI_VERSION}/swagger-ui.css" in page
+    assert "swagger-ui-dist@5/" not in page
+    assert redoc.status_code == 404
 
 
 def test_root_redirects_to_the_interactive_docs() -> None:

@@ -24,6 +24,10 @@ from docqa_agent.server import create_server
 
 logger = logging.getLogger(__name__)
 
+# Swagger UI pinned to keep dark theme styles
+SWAGGER_UI_VERSION = "5.36.0"
+SWAGGER_UI_CDN = f"https://cdn.jsdelivr.net/npm/swagger-ui-dist@{SWAGGER_UI_VERSION}"
+
 API_DESCRIPTION = """
 Answers questions about the DocQA documents with a LangGraph agent that checks every citation.
 Rate limited per client and per day.
@@ -123,6 +127,7 @@ def create_app(services_factory: ServicesFactory, settings: ApiSettings) -> Fast
         version="0.1.0",
         lifespan=lifespan,
         docs_url=None,  # replaced below by the themed page
+        redoc_url=None,
     )
     limiter = RateLimiter(settings.rate_limit_per_hour, settings.daily_question_cap)
 
@@ -144,7 +149,12 @@ def create_app(services_factory: ServicesFactory, settings: ApiSettings) -> Fast
 
     @app.get("/docs", include_in_schema=False)
     async def docs() -> HTMLResponse:
-        page = get_swagger_ui_html(openapi_url=app.openapi_url or "/openapi.json", title=app.title)
+        page = get_swagger_ui_html(
+            openapi_url=app.openapi_url or "/openapi.json",
+            title=app.title,
+            swagger_js_url=f"{SWAGGER_UI_CDN}/swagger-ui-bundle.js",
+            swagger_css_url=f"{SWAGGER_UI_CDN}/swagger-ui.css",
+        )
         themed = (
             bytes(page.body)
             .decode()
