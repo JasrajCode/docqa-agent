@@ -156,8 +156,20 @@ On accuracy the two systems are tied: they get the same 23 questions fully right
 - On single-fact questions the two systems tie. The planner leaves those questions whole, so the agent runs the same search, and the review step almost never changes the outcome (100% approval, 0.07 revisions on average).
 - The agent's advantage is multi-part questions. Splitting "how many GPUs, and how many documents in the index" into separate searches retrieved both facts; one search found only one.
 - That advantage costs about 3x the input tokens and LLM calls and 2.7x the latency.
-- The five questions both systems miss are retrieval failures: the right chunk isn't in the top 8 for either. The next improvement is retrieval quality, such as a reranker or hybrid keyword and vector search, rather than more agent steps.
+- The five questions both systems miss are retrieval failures: the right chunk isn't in the top 8 for either. More agent steps can't fix that, so the options for improving retrieval were measured separately (see Retrieval experiments below).
 - The reviewer is a weak gate. It approved every draft in both runs, including an unreadable answer to `rag-decoding` in the first run that contained inline self-corrections (`[8f9bcf13-…] no, correctly: [204f950c-…]`, `[19ad? no]`) and a paragraph addressed to the reviewer itself. Two gaps explain this: the deterministic citation check only validates chunk ids listed in `claims`, not ids written inline in the answer, and the LLM reviewer judges whether claims are supported, not whether the answer is complete or well formed. For the same reason, an honest "the passages don't say" passes review even when retrieval missed the answer.
+
+**Retrieval experiments.** Searching with each of the 24 answerable questions as written puts the gold passage in the top 8 for 18 of them. Four changes were tried against the same questions and corpus, using one-off scripts:
+
+| Change | Gold passage found | Outcome |
+|---|---|---|
+| None: vector search, top 8 | 18 of 24 | Current design |
+| Hybrid: vector and Postgres full-text rankings merged with reciprocal rank fusion, top 8 | 19 of 24 | Not adopted. Fixed two questions and broke one |
+| Smaller chunks: 300 to 800 character pieces, each mapped back to its parent chunk, top 8 | 16 to 17 of 24 | Not adopted. Worse at every size tried |
+| More passages: vector search, top 12 | 22 of 24 | Not adopted. Sends 50% more passages to the model without improving the ranking |
+| LLM reranker: Claude picks the best 8 of the top 30 | All 6 misses fixed; the other 18 questions were not tested | Not adopted. Adds about 20,000 input tokens per search, roughly doubling the cost of an agent run |
+
+The misses are a ranking problem. The passage that says "We use BART-large [...] with 400M parameters" ranks 26th for "Which model is RAG's generator, and how many parameters does it have?", most likely because embeddings compare overall topic and nearly every chunk of that paper is about RAG. Reading the question and passage together fixes it: the reranker moved that passage to 1st. At this corpus size the gain doesn't justify doubling the token cost, so vector search stays. A small dedicated reranking model would be the first thing to try if the corpus grew.
 
 **How the eval changed along the way.** The first full run (`20261125-024841`) favoured the baseline, but it gave the agent 4 chunks per search against the baseline's 8. Equalising that raised the agent's retrieval hit rate from 65% to 79%, and 8 is now the default. That run also had two answers fail schema validation, where the model put the claims list inside the answer text; switching from forced tool calling to Claude's native structured outputs fixed it. Earlier, the judge scored two nearly identical answers differently, which led to a clearer rubric for unanswerable questions. Reading that run's answers also showed that all three revised drafts addressed the reviewer ("On the reviewer's flagged statement...") instead of the user, because the rewrite request was phrased as a message from a reviewer. The writer is now told its answer goes straight to the user, the rewrite request is phrased as a plain instruction, and the leak is tracked as its own metric; six forced rewrites of those questions produced no leaks.
 
